@@ -1,0 +1,1143 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Smart Bathroom — Bảng điều khiển thông minh</title>
+<style>
+  :root {
+    --bg: #eef5f6;
+    --card: #ffffff;
+    --ink: #133840;
+    --muted: #658087;
+    --line: #d6e7e8;
+    --accent: #2c8396;
+    --accent-soft: #e6f4f6;
+    --ok: #1f8b5b;
+    --ok-bg: #e3f7ee;
+    --warn: #c7720c;
+    --warn-bg: #fff3df;
+    --danger: #c63636;
+    --danger-bg: #fdeaea;
+    --gray: #6b7b80;
+    --gray-bg: #edf1f2;
+    --shadow: 0 8px 24px rgba(19,56,64,.06);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 20px; background: var(--bg); color: var(--ink);
+    font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+  body.paused-anim * { animation-play-state: paused !important; }
+  .wrap { max-width: 1220px; margin: 0 auto; }
+  header.topbar {
+    display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px;
+    background: var(--card); border: 1px solid var(--line); border-radius: 20px;
+    padding: 16px 20px; margin-bottom: 16px; box-shadow: var(--shadow);
+  }
+  .brand h1 { margin: 0; font-size: 21px; font-weight: 800; color: var(--ink); letter-spacing: -.01em; }
+  .brand p { margin: 2px 0 0; font-size: 12px; color: var(--muted); }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  .between { justify-content: space-between; }
+  .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px; margin-bottom: 16px; }
+  .overview-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 12px; margin-bottom: 16px; }
+  .card {
+    background: var(--card); border: 1px solid var(--line); border-radius: 20px;
+    padding: 18px 20px; box-shadow: var(--shadow);
+  }
+  .card h2 { margin: 0 0 10px; font-size: 16px; font-weight: 800; color: var(--ink); display: flex; align-items: center; gap: 8px; }
+  .stat-tile {
+    background: var(--card); border: 1px solid var(--line); border-radius: 18px;
+    padding: 14px 16px; box-shadow: var(--shadow); display: flex; flex-direction: column; gap: 4px;
+  }
+  .stat-label { font-size: 11px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+  .stat-val { font-size: 22px; font-weight: 800; color: var(--ink); }
+  .stat-sub { font-size: 12px; color: var(--muted); }
+  .pill {
+    display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px;
+    border-radius: 999px; font-size: 12px; font-weight: 700; white-space: nowrap;
+  }
+  .pill.ok { background: var(--ok-bg); color: var(--ok); }
+  .pill.warn { background: var(--warn-bg); color: var(--warn); }
+  .pill.danger { background: var(--danger-bg); color: var(--danger); }
+  .pill.gray { background: var(--gray-bg); color: var(--gray); }
+  .pill.info { background: var(--accent-soft); color: var(--accent); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; display: inline-block; }
+
+  button {
+    border: 1px solid var(--line); background: #fff; color: var(--ink);
+    border-radius: 12px; padding: 9px 14px; font-size: 13px; font-weight: 700;
+    cursor: pointer; transition: transform .12s, background .15s, border-color .15s;
+  }
+  button:hover:not(:disabled) { border-color: var(--accent); background: var(--accent-soft); }
+  button:active:not(:disabled) { transform: scale(.98); }
+  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  button.primary:hover:not(:disabled) { background: #226c7c; }
+  button.danger { background: var(--danger); color: #fff; border-color: var(--danger); }
+  button.danger:hover:not(:disabled) { background: #a82828; }
+  button.warn-btn { background: var(--warn); color: #fff; border-color: var(--warn); }
+  button.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  button.warm-active { background: #d4891e; color: #fff; border-color: #d4891e; }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  input[type="text"], input[type="password"], input[type="number"], input[type="time"] {
+    padding: 8px 11px; border: 1px solid var(--line); border-radius: 10px;
+    font: inherit; color: var(--ink); background: #fafdfd;
+  }
+  input[type="range"] { accent-color: var(--accent); cursor: pointer; }
+  .small { font-size: 12px; color: var(--muted); }
+  .alert-banner {
+    padding: 12px 14px; border-radius: 14px; margin-bottom: 12px;
+    font-size: 13px; font-weight: 700; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  }
+  .alert-banner.warn { background: var(--warn-bg); color: #8c4d04; border: 1px solid #f4cc8e; }
+  .alert-banner.danger { background: var(--danger-bg); color: #8c1e1e; border: 1px solid #f1b2b2; animation: alertPulse 1.4s ease-in-out infinite; }
+  .alert-banner.gray { background: var(--gray-bg); color: var(--gray); border: 1px solid #d5dde0; }
+  @keyframes alertPulse {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(198,54,54,.28); }
+    50% { box-shadow: 0 0 0 8px rgba(198,54,54,.0); }
+  }
+
+  /* Visual Stage Boxes */
+  .stage {
+    position: relative; border-radius: 18px; border: 1px solid var(--line);
+    background: linear-gradient(180deg, #f7fbfc 0%, #eaf3f5 100%);
+    padding: 14px; margin: 10px 0 12px; overflow: hidden;
+  }
+
+  /* Bathtub SVG Animations */
+  .tub-svg { width: 100%; max-height: 155px; display: block; }
+  .tub-water-group { transition: transform .45s cubic-bezier(.22,1,.36,1); }
+  .tub-wave { opacity: .88; }
+  .tub-wave.flowing { animation: waveSlide 2.2s linear infinite; }
+  .tub-wave-back.flowing { animation: waveSlideRev 3.1s linear infinite; }
+  @keyframes waveSlide { from { transform: translateX(0); } to { transform: translateX(-60px); } }
+  @keyframes waveSlideRev { from { transform: translateX(-60px); } to { transform: translateX(0); } }
+  .pour-stream { opacity: 0; transition: opacity .25s; }
+  .pour-stream.on { opacity: 1; animation: streamFlow .45s linear infinite; }
+  @keyframes streamFlow { from { stroke-dashoffset: 0; } to { stroke-dashoffset: -18; } }
+
+  /* Progress bar */
+  .bar-track { height: 10px; background: #dcebec; border-radius: 999px; overflow: hidden; margin: 8px 0; }
+  .bar-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #32a1b8, #1d758c); border-radius: 999px; transition: width .35s ease; }
+
+  /* Shower SVG Animations */
+  .shower-svg { width: 100%; max-height: 150px; display: block; }
+  .shower-jet { opacity: 0; }
+  .shower-on .shower-jet { opacity: .85; stroke-dasharray: 8 10; animation: dropFall .65s linear infinite; }
+  .shower-on .shower-jet.d2 { animation-delay: -.22s; }
+  .shower-on .shower-jet.d3 { animation-delay: -.44s; }
+  .shower-drop { opacity: 0; }
+  .shower-on .shower-drop { opacity: .9; animation: beadFall .85s ease-in infinite; }
+  .shower-on .shower-drop.b2 { animation-delay: -.3s; }
+  .shower-on .shower-drop.b3 { animation-delay: -.6s; }
+  @keyframes dropFall { from { stroke-dashoffset: 18; } to { stroke-dashoffset: 0; } }
+  @keyframes beadFall { 0% { transform: translateY(0); opacity: 0; } 20% { opacity: 1; } 100% { transform: translateY(58px); opacity: 0; } }
+
+  /* Smart CCT Ambient Glow Stage */
+  .cct-stage {
+    transition: background .6s ease, box-shadow .6s ease, border-color .6s ease;
+    display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 104px;
+  }
+  .cct-stage.off { background: linear-gradient(135deg, #edf2f4, #e1e8eb); box-shadow: none; }
+  .cct-stage.white {
+    background: radial-gradient(circle at 30% 30%, #ffffff 0%, #e5f5ff 55%, #cbe8fa 100%);
+    box-shadow: inset 0 0 36px rgba(135, 206, 250, .45), 0 0 22px rgba(110, 195, 245, .28);
+    border-color: #9ad1ef;
+  }
+  .cct-stage.warm {
+    background: radial-gradient(circle at 30% 30%, #fffdf2 0%, #ffefc7 55%, #ffd98a 100%);
+    box-shadow: inset 0 0 36px rgba(255, 196, 84, .5), 0 0 22px rgba(244, 174, 58, .3);
+    border-color: #f0be6a;
+  }
+  .cct-orb {
+    width: 64px; height: 64px; border-radius: 50%; flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center; font-size: 28px;
+    background: rgba(255,255,255,.7); border: 2px solid rgba(255,255,255,.9);
+    transition: transform .4s ease, box-shadow .5s ease, background .5s ease;
+  }
+  .cct-stage.white .cct-orb { box-shadow: 0 0 26px rgba(110,200,255,.85); transform: scale(1.06); }
+  .cct-stage.warm .cct-orb { box-shadow: 0 0 26px rgba(255,180,55,.85); transform: scale(1.06); }
+
+  /* Fan & PIR & Buzzer Animations */
+  .fan-blades { transform-origin: 50px 50px; }
+  .fan-blades.spinning { animation: spinFan 1.1s linear infinite; }
+  @keyframes spinFan { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+  .pir-dot { width: 12px; height: 12px; border-radius: 50%; background: #9db2b6; display: inline-block; position: relative; }
+  .pir-dot.active { background: var(--ok); }
+  .pir-dot.active::after {
+    content: ""; position: absolute; inset: -4px; border-radius: 50%;
+    border: 2px solid var(--ok); animation: pirRipple 1.4s ease-out infinite;
+  }
+  @keyframes pirRipple { 0% { transform: scale(.8); opacity: .9; } 100% { transform: scale(2.1); opacity: 0; } }
+  .buzzer-ring { display: inline-block; }
+  .buzzer-ring.sounding { animation: bellShake .35s ease-in-out infinite; }
+  @keyframes bellShake { 0%,100%{transform:rotate(0)} 25%{transform:rotate(14deg)} 75%{transform:rotate(-14deg)} }
+
+  /* RGB Strip Preview */
+  .rgb-bar {
+    height: 44px; border-radius: 14px; border: 1px solid var(--line);
+    transition: background .25s ease, box-shadow .35s ease, opacity .3s ease;
+    margin: 10px 0;
+  }
+  .swatches { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+  .swatch {
+    width: 32px; height: 32px; border-radius: 50%; border: 2px solid #fff;
+    box-shadow: 0 0 0 1px var(--line); cursor: pointer; padding: 0;
+  }
+  .swatch.selected { box-shadow: 0 0 0 3px var(--accent); transform: scale(1.1); }
+
+  /* MQ135 Chart */
+  .chart-box { width: 100%; height: 150px; background: #f8fbfc; border: 1px solid var(--line); border-radius: 14px; padding: 6px; margin: 10px 0; }
+
+  /* Tabs & Tables */
+  .tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+  .scroll { max-height: 270px; overflow: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+  th { color: var(--muted); font-weight: 700; background: #f7fbfb; position: sticky; top: 0; }
+
+  /* Metrics Grid inside cards */
+  .kv-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 8px; margin: 10px 0; }
+  .kv { background: #f5fafb; border: 1px solid var(--line); border-radius: 12px; padding: 8px 10px; }
+  .kv b { display: block; font-size: 14px; color: var(--ink); }
+  .kv span { font-size: 11px; color: var(--muted); }
+
+  details.dev-panel {
+    margin-top: 18px; background: var(--card); border: 1px dashed var(--line);
+    border-radius: 16px; padding: 12px 16px;
+  }
+  details.dev-panel summary { cursor: pointer; font-weight: 700; color: var(--muted); font-size: 13px; }
+  .toast {
+    position: fixed; right: 20px; bottom: 20px; z-index: 50;
+    background: var(--ink); color: #fff; padding: 11px 16px; border-radius: 14px;
+    font-size: 13px; font-weight: 600; box-shadow: 0 10px 28px rgba(0,0,0,.18);
+    display: none; max-width: 380px;
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="topbar">
+    <div class="brand">
+      <h1>Smart Bathroom</h1>
+      <p>Điều khiển thiết bị &amp; giám sát môi trường phòng tắm theo thời gian thực</p>
+    </div>
+    <div class="row">
+      <span id="connPill" class="pill gray"><span class="dot"></span>Chưa kết nối</span>
+      <span id="facePill" class="pill info">Chưa xác định người dùng</span>
+      <button id="endSessionBtn" style="display:none">Kết thúc phiên</button>
+    </div>
+  </header>
+
+  <div id="globalAlertArea"></div>
+
+  <!-- 1. OVERVIEW DASHBOARD -->
+  <section class="overview-grid" aria-label="Tổng quan phòng tắm">
+    <div class="stat-tile">
+      <span class="stat-label">Nhiệt độ</span>
+      <span class="stat-val" id="ovTemp">—</span>
+      <span class="stat-sub" id="ovShtNote">Cảm biến môi trường</span>
+    </div>
+    <div class="stat-tile">
+      <span class="stat-label">Độ ẩm</span>
+      <span class="stat-val" id="ovHum">—</span>
+      <span class="stat-sub">Không khí phòng tắm</span>
+    </div>
+    <div class="stat-tile">
+      <span class="stat-label">Không khí</span>
+      <span class="stat-val" id="ovAir">—</span>
+      <span class="stat-sub" id="ovAirText">Chưa có dữ liệu</span>
+    </div>
+    <div class="stat-tile">
+      <span class="stat-label">Bồn tắm</span>
+      <span class="stat-val" id="ovTub">—</span>
+      <span class="stat-sub" id="ovTubText">Ước tính theo thời gian</span>
+    </div>
+    <div class="stat-tile">
+      <span class="stat-label">Vòi sen &amp; Quạt</span>
+      <span class="stat-val" id="ovWaterFan" style="font-size:16px;margin-top:4px">—</span>
+      <span class="stat-sub" id="ovPirLine"><span id="pirDot" class="pir-dot"></span> <span id="ovPirText">Không có chuyển động</span></span>
+    </div>
+    <div class="stat-tile">
+      <span class="stat-label">Chiếu sáng</span>
+      <span class="stat-val" id="ovLight" style="font-size:16px;margin-top:4px">—</span>
+      <span class="stat-sub" id="ovRgbText">Đèn trang trí: —</span>
+    </div>
+  </section>
+
+  <!-- 2. BATHTUB & SHOWER -->
+  <div class="grid2">
+    <!-- BATHTUB REALTIME CARD -->
+    <section class="card" id="bathtubCard">
+      <div class="row between">
+        <h2>🛁 Bồn tắm thông minh</h2>
+        <span id="tubBadge" class="pill gray">Chưa xác định</span>
+      </div>
+      <div class="stage">
+        <svg class="tub-svg" viewBox="0 0 360 155" aria-label="Minh họa mức nước bồn tắm">
+          <defs>
+            <clipPath id="tubClip">
+              <path d="M44 58 L316 58 L302 124 Q298 136 280 136 L80 136 Q62 136 58 124 Z"/>
+            </clipPath>
+            <linearGradient id="waterGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#48c6e0" stop-opacity="0.92"/>
+              <stop offset="100%" stop-color="#1c7d9e" stop-opacity="0.96"/>
+            </linearGradient>
+          </defs>
+          <!-- Faucet -->
+          <path d="M292 14 L322 14 Q332 14 332 26 L332 58" fill="none" stroke="#64838b" stroke-width="8" stroke-linecap="round"/>
+          <path d="M284 22 L296 22 Q284 22 284 32" fill="none" stroke="#64838b" stroke-width="7" stroke-linecap="round"/>
+          <!-- Pouring Water Stream -->
+          <line id="tubPour" class="pour-stream" x1="284" y1="30" x2="284" y2="132" stroke="#36b5d8" stroke-width="7" stroke-dasharray="10 8" stroke-linecap="round"/>
+          <!-- Water inside Tub -->
+          <g clip-path="url(#tubClip)">
+            <g id="tubWaterGroup" class="tub-water-group" transform="translate(0, 78)">
+              <path id="tubWaveBack" class="tub-wave-back" d="M0 4 Q15 -2 30 4 T60 4 T90 4 T120 4 T150 4 T180 4 T210 4 T240 4 T270 4 T300 4 T330 4 T360 4 T390 4 T420 4 L420 96 L0 96 Z" fill="#7ad8ec" opacity="0.55"/>
+              <path id="tubWaveFront" class="tub-wave" d="M0 6 Q15 12 30 6 T60 6 T90 6 T120 6 T150 6 T180 6 T210 6 T240 6 T270 6 T300 6 T330 6 T360 6 T390 6 T420 6 L420 96 L0 96 Z" fill="url(#waterGrad)"/>
+            </g>
+          </g>
+          <!-- Tub Shell -->
+          <path d="M36 58 L324 58 L307 126 Q302 140 282 140 L78 140 Q58 140 53 126 Z" fill="none" stroke="#335b66" stroke-width="5" stroke-linejoin="round"/>
+          <line x1="88" y1="140" x2="80" y2="150" stroke="#335b66" stroke-width="5" stroke-linecap="round"/>
+          <line x1="272" y1="140" x2="280" y2="150" stroke="#335b66" stroke-width="5" stroke-linecap="round"/>
+          <!-- Level Guide Marks -->
+          <text x="64" y="121" font-size="10" fill="#234d57" font-weight="700">25%</text>
+          <text x="64" y="102" font-size="10" fill="#234d57" font-weight="700">50%</text>
+          <text x="64" y="83" font-size="10" fill="#234d57" font-weight="700">75%</text>
+          <text x="64" y="68" font-size="10" fill="#234d57" font-weight="700">100%</text>
+          <!-- Center Live Percent -->
+          <text id="tubSvgPct" x="180" y="108" text-anchor="middle" font-size="24" font-weight="800" fill="#133840">0%</text>
+        </svg>
+      </div>
+      <div class="bar-track"><div id="tubBar" class="bar-fill"></div></div>
+      <div class="kv-grid">
+        <div class="kv"><span>Mức ước tính</span><b id="tubCurPct">0%</b></div>
+        <div class="kv"><span>Dung tích mô hình</span><b id="tubCurMl">0 mL</b></div>
+        <div class="kv"><span>Quy đổi thực tế</span><b id="tubCurL">0.0 L</b></div>
+        <div class="kv"><span>Mục tiêu</span><b id="tubTarget">—</b></div>
+        <div class="kv"><span>Đã bơm</span><b id="tubElapsed">00:00</b></div>
+        <div class="kv"><span>Còn lại dự kiến</span><b id="tubRemain">00:00</b></div>
+      </div>
+      <div id="tubConfirmWarn" class="alert-banner warn" style="display:none">
+        <span>Chưa xác định mức nước sau khi khởi động lại. Hãy xác nhận bồn đã xả hết nước trước khi bơm tự động.</span>
+      </div>
+      <div class="row" style="margin-bottom:10px">
+        <button class="tub-lvl" data-pct="25">25% · 25 L</button>
+        <button class="tub-lvl" data-pct="50">50% · 50 L</button>
+        <button class="tub-lvl" data-pct="75">75% · 75 L</button>
+        <button class="tub-lvl" data-pct="100">100% · 100 L</button>
+      </div>
+      <div class="row">
+        <button id="tubStartBtn" class="primary">Bắt đầu bơm</button>
+        <button id="tubStopBtn" class="danger">Dừng bơm</button>
+        <button id="tubEmptyBtn">Xác nhận bồn đã xả hết</button>
+        <button id="stopAllPumpsBtn">Dừng tất cả bơm</button>
+      </div>
+      <p class="small" style="margin:10px 0 0">Lưu ý: Mức nước được ước tính theo thời gian bơm (không phải cảm biến mực nước vật lý). Bơm tự dừng ngay cả khi mất mạng.</p>
+    </section>
+
+    <!-- SHOWER ON/OFF CARD -->
+    <section class="card" id="showerCard">
+      <div class="row between">
+        <h2>🚿 Vòi sen</h2>
+        <span id="shBadge" class="pill gray">Chưa xác định</span>
+      </div>
+      <div class="stage" id="showerStage">
+        <svg class="shower-svg" viewBox="0 0 320 145" aria-label="Minh họa vòi sen">
+          <!-- Pipe & Head -->
+          <path d="M52 130 L52 30 Q52 14 72 14 L148 14 Q162 14 162 28 L162 36" fill="none" stroke="#5d7c85" stroke-width="8" stroke-linecap="round"/>
+          <path d="M126 36 L198 36 L208 50 L116 50 Z" fill="#438f9f" stroke="#285863" stroke-width="3" stroke-linejoin="round"/>
+          <!-- Animated Water Jets -->
+          <line class="shower-jet" x1="128" y1="54" x2="112" y2="132" stroke="#36b5d8" stroke-width="3.5" stroke-linecap="round"/>
+          <line class="shower-jet d2" x1="145" y1="54" x2="138" y2="134" stroke="#36b5d8" stroke-width="3.5" stroke-linecap="round"/>
+          <line class="shower-jet d3" x1="162" y1="54" x2="162" y2="135" stroke="#2297be" stroke-width="4" stroke-linecap="round"/>
+          <line class="shower-jet d2" x1="179" y1="54" x2="186" y2="134" stroke="#36b5d8" stroke-width="3.5" stroke-linecap="round"/>
+          <line class="shower-jet" x1="196" y1="54" x2="212" y2="132" stroke="#36b5d8" stroke-width="3.5" stroke-linecap="round"/>
+          <!-- Animated Droplets -->
+          <circle class="shower-drop" cx="132" cy="68" r="3" fill="#5fd0ec"/>
+          <circle class="shower-drop b2" cx="162" cy="64" r="3.5" fill="#2aa3c9"/>
+          <circle class="shower-drop b3" cx="190" cy="70" r="3" fill="#5fd0ec"/>
+        </svg>
+      </div>
+      <div class="kv-grid">
+        <div class="kv"><span>Trạng thái</span><b id="shStateText">Chưa xác định</b></div>
+        <div class="kv"><span>Thời gian hoạt động</span><b id="shElapsed">00:00</b></div>
+        <div class="kv"><span>Tự ngắt tối đa</span><b id="shMaxText">10 phút</b></div>
+      </div>
+      <div class="row" style="margin-bottom:12px">
+        <button id="shOnBtn" class="primary">Bật vòi sen</button>
+        <button id="shOffBtn" class="danger">Tắt vòi sen</button>
+      </div>
+      <div class="row" style="border-top:1px solid var(--line);padding-top:12px">
+        <label class="small" for="shMaxMin">Giới hạn tự ngắt (phút):</label>
+        <input id="shMaxMin" type="number" min="1" max="30" value="10" style="width:76px"/>
+        <button id="shSaveCfgBtn">Lưu giới hạn</button>
+      </div>
+      <p class="small" style="margin:8px 0 0">Vòi sen hỗ trợ bật/tắt trực tiếp và tự ngắt an toàn khi vượt thời gian cài đặt.</p>
+    </section>
+  </div>
+
+  <!-- 3. SMART CCT LIGHTING & DECORATIVE RGB -->
+  <div class="grid2">
+    <!-- SMART CCT MAIN LIGHTING -->
+    <section class="card" id="cctCard">
+      <div class="row between">
+        <h2>💡 Đèn chiếu sáng thông minh (CCT)</h2>
+        <span id="cctBadge" class="pill gray">Chưa xác định</span>
+      </div>
+      <div id="cctStage" class="stage cct-stage off">
+        <div class="cct-orb" id="cctOrb">🌙</div>
+        <div style="flex:1">
+          <div style="font-size:17px;font-weight:800" id="cctMainLabel">Đèn đang tắt</div>
+          <div class="small" id="cctSubLabel">Chế độ tự động · 06:00 Trắng / 18:00 Vàng ấm</div>
+          <div class="small" id="cctNextLabel" style="margin-top:4px;font-weight:700;color:var(--accent)"></div>
+        </div>
+      </div>
+      <div id="cctSyncWarn" class="alert-banner gray" style="display:none">
+        <span>Chưa đồng bộ thời gian thực — chế độ Tự động đang ở trạng thái an toàn.</span>
+      </div>
+      <div class="kv-grid">
+        <div class="kv"><span>Giờ hiện tại</span><b id="cctLocalTime">—</b></div>
+        <div class="kv"><span>Màu đang dùng</span><b id="cctCurColor">Tắt</b></div>
+        <div class="kv"><span>Chuyển màu tiếp theo</span><b id="cctNextTime">—</b></div>
+      </div>
+      <div class="row" style="margin-bottom:10px">
+        <button id="cctOnBtn" class="primary">Bật đèn</button>
+        <button id="cctOffBtn">Tắt đèn</button>
+        <button id="cctModeAuto">Tự động (Auto)</button>
+        <button id="cctModeManual">Thủ công (Manual)</button>
+      </div>
+      <div class="row" style="margin-bottom:12px">
+        <button id="cctColorWhite">☀️ Ánh sáng Trắng</button>
+        <button id="cctColorWarm">🌙 Ánh sáng Vàng ấm</button>
+      </div>
+      <div class="row" style="border-top:1px solid var(--line);padding-top:12px">
+        <label class="small">Sáng trắng từ:</label>
+        <input id="cctWhiteStart" type="time" value="06:00"/>
+        <label class="small">Vàng ấm từ:</label>
+        <input id="cctWarmStart" type="time" value="18:00"/>
+        <button id="cctSaveSchedBtn">Lưu lịch</button>
+      </div>
+      <p class="small" id="cctHwNote" style="margin:8px 0 0">Hỗ trợ chuyển màu mượt mà theo khung giờ Việt Nam (UTC+7). Kênh ánh sáng vàng đã xác nhận phần cứng; kênh ánh sáng trắng cần kiểm tra thêm trên mạch thực tế.</p>
+    </section>
+
+    <!-- DECORATIVE RGB STRIP -->
+    <section class="card" id="rgbCard">
+      <div class="row between">
+        <h2>🌈 Đèn LED RGB trang trí</h2>
+        <span id="rgbBadge" class="pill gray">Chưa xác định</span>
+      </div>
+      <div id="rgbPreview" class="rgb-bar" style="background:#b8e4d8;opacity:.35"></div>
+      <div class="row" style="margin-bottom:10px">
+        <button id="rgbOnBtn" class="primary">Bật đèn RGB</button>
+        <button id="rgbOffBtn">Tắt đèn RGB</button>
+        <label class="small" for="rgbPicker">Chọn màu tự do:</label>
+        <input id="rgbPicker" type="color" value="#b8e4d8" style="width:44px;height:36px;border:none;background:none;cursor:pointer"/>
+        <span id="rgbHexLabel" class="small" style="font-weight:700">#B8E4D8</span>
+      </div>
+      <div class="swatches" id="rgbSwatches"></div>
+      <div class="row" style="margin-top:8px">
+        <label class="small" for="rgbBright">Độ sáng:</label>
+        <input id="rgbBright" type="range" min="0" max="100" value="50" style="flex:1"/>
+        <b id="rgbBrightVal" style="width:42px;text-align:right">50%</b>
+      </div>
+      <p class="small" style="margin:10px 0 0">Đèn trang trí tách biệt hoàn toàn với đèn chiếu sáng chính và không dùng để cảnh báo tự động. Khi đèn đang bật, chọn màu mới sẽ cập nhật ngay lập tức.</p>
+    </section>
+  </div>
+
+  <!-- 4. AIR QUALITY MQ135 + BUZZER + AUTO VENTILATION FAN -->
+  <div class="grid2">
+    <!-- AIR QUALITY MONITOR -->
+    <section class="card" id="airCard">
+      <div class="row between">
+        <h2>🌬️ Giám sát chất lượng không khí</h2>
+        <span id="airBadge" class="pill gray"><span class="dot"></span>Chưa xác định</span>
+      </div>
+      <div id="airAlertBanner" style="display:none"></div>
+      <div class="kv-grid">
+        <div class="kv"><span>Chỉ số cảm biến</span><b id="airVal">—</b></div>
+        <div class="kv"><span>Ngưỡng cảnh báo</span><b id="airWarnLbl">—</b></div>
+        <div class="kv"><span>Ngưỡng nguy hiểm</span><b id="airDangerLbl">—</b></div>
+        <div class="kv"><span>Còi cảnh báo</span><b id="airBuzzerLbl">Tắt</b></div>
+        <div class="kv"><span>Quạt thông gió</span><b id="airFanLbl">Tắt</b></div>
+        <div class="kv"><span>Bắt đầu cảnh báo</span><b id="airStartLbl">—</b></div>
+      </div>
+      <div class="row" style="margin-bottom:8px">
+        <button id="airMuteBtn" class="warn-btn" style="display:none"><span id="buzzerIcon" class="buzzer-ring">🔔</span> Tạm tắt còi cảnh báo</button>
+        <button id="airUnmuteBtn" style="display:none">Bật lại còi</button>
+      </div>
+      <div class="chart-box">
+        <svg id="airChart" viewBox="0 0 420 136" style="width:100%;height:100%" aria-label="Biểu đồ lịch sử chất lượng không khí"></svg>
+      </div>
+      <details style="margin-top:8px">
+        <summary class="small" style="cursor:pointer;font-weight:700;color:var(--accent)">⚙️ Cài đặt ngưỡng &amp; hiệu chuẩn nền không khí</summary>
+        <div class="row" style="margin-top:10px">
+          <label class="small">Cảnh báo:</label><input id="cfgAirWarn" type="number" min="200" max="3700" value="1200" style="width:84px"/>
+          <label class="small">Nguy hiểm:</label><input id="cfgAirDanger" type="number" min="350" max="3900" value="1800" style="width:84px"/>
+          <label class="small">Hysteresis:</label><input id="cfgAirHyst" type="number" min="50" max="1000" value="150" style="width:74px"/>
+          <button id="saveAirCfgBtn" class="primary">Lưu ngưỡng</button>
+        </div>
+        <div class="row" style="margin-top:8px">
+          <button id="airCalBtn">🎯 Hiệu chuẩn nền không khí sạch</button>
+          <button id="airResetBtn">Khôi phục mặc định</button>
+        </div>
+        <p class="small" style="margin:6px 0 0">Thang đo 12-bit trực tiếp (0–4.095, đơn vị adc_12bit — không phải ppm/AQI hay cảm biến CO y tế). Ngưỡng đồng bộ từ một nguồn cấu hình duy nhất; chỉ hiệu chuẩn khi cảm biến ở trạng thái sẵn sàng (không bão hòa).</p>
+      </details>
+    </section>
+
+    <!-- VENTILATION FAN -->
+    <section class="card" id="fanCard">
+      <div class="row between">
+        <h2>🌀 Quạt thông gió</h2>
+        <span id="fanBadge" class="pill gray">Chưa xác định</span>
+      </div>
+      <div class="stage" style="display:flex;align-items:center;gap:18px;min-height:142px">
+        <svg viewBox="0 0 100 100" style="width:94px;height:94px;flex-shrink:0" aria-label="Biểu tượng quạt thông gió">
+          <circle cx="50" cy="50" r="46" fill="#eef7f8" stroke="#438f9f" stroke-width="3"/>
+          <g id="fanBlades" class="fan-blades">
+            <path d="M50 50 C42 20, 62 12, 64 36 C65 44, 56 49, 50 50 Z" fill="#2c8396"/>
+            <path d="M50 50 C80 42, 88 62, 64 64 C56 65, 51 56, 50 50 Z" fill="#48a8bc"/>
+            <path d="M50 50 C58 80, 38 88, 36 64 C35 56, 44 51, 50 50 Z" fill="#2c8396"/>
+            <path d="M50 50 C20 58, 12 38, 36 36 C44 35, 49 44, 50 50 Z" fill="#48a8bc"/>
+          </g>
+          <circle cx="50" cy="50" r="9" fill="#133840"/>
+        </svg>
+        <div style="flex:1">
+          <div style="font-size:17px;font-weight:800" id="fanMainText">Quạt đang tắt</div>
+          <div class="small" id="fanReasonText" style="margin-top:4px">Chế độ tự động sẽ bật quạt khi không khí bất thường hoặc độ ẩm cao.</div>
+          <div class="row" style="margin-top:12px">
+            <button id="fanOnBtn" class="primary">Bật quạt</button>
+            <button id="fanOffBtn">Tắt quạt</button>
+          </div>
+        </div>
+      </div>
+      <div class="row">
+        <button id="fanAutoBtn">Chế độ Tự động (Auto)</button>
+        <button id="fanManualBtn">Chế độ Thủ công (Manual)</button>
+      </div>
+      <p class="small" style="margin:10px 0 0">Ở chế độ Thủ công, lịch tự động sẽ không ghi đè lựa chọn của bạn. Cảnh báo không khí vẫn hoạt động độc lập.</p>
+    </section>
+  </div>
+
+  <!-- 5. USAGE & ALERT HISTORY -->
+  <section class="card">
+    <div class="row between" style="margin-bottom:10px">
+      <h2>📋 Lịch sử sử dụng &amp; Cảnh báo</h2>
+      <div class="tabs" style="margin:0">
+        <button class="tab-btn active" data-tab="tub">Bồn tắm</button>
+        <button class="tab-btn" data-tab="shower">Vòi sen</button>
+        <button class="tab-btn" data-tab="light">Đèn chiếu sáng</button>
+        <button class="tab-btn" data-tab="air">Cảnh báo không khí</button>
+        <button class="tab-btn" data-tab="face">Nhận dạng khuôn mặt</button>
+      </div>
+    </div>
+    <div class="scroll">
+      <table id="histTable"><thead id="histHead"></thead><tbody id="histBody"></tbody></table>
+    </div>
+  </section>
+
+  <!-- 6. COLLAPSIBLE DEVELOPER / CONNECTION PANEL -->
+  <details class="dev-panel" id="devPanel">
+    <summary>🔧 Kết nối hệ thống &amp; Chẩn đoán kỹ thuật (Developer Mode)</summary>
+    <div class="row" style="margin-top:12px">
+      <input id="apiKeyInput" type="password" placeholder="Nhập khóa truy cập hệ thống" style="min-width:260px"/>
+      <button id="connectBtn" class="primary">Kết nối</button>
+      <button id="refreshBtn">Làm mới dữ liệu</button>
+    </div>
+    <pre id="devDiagBox" class="small" style="background:#f5fafb;padding:10px;border-radius:10px;margin-top:10px;overflow:auto;max-height:180px">Chưa có dữ liệu chẩn đoán.</pre>
+  </details>
+</div>
+
+<div id="toast" class="toast"></div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const SWATCHES = ['#FF0000','#FF7A00','#FFD500','#00E65A','#00D8C6','#0077FF','#8833FF','#FF3399','#FFFFFF','#B8E4D8','#A9CFF0','#FFD1A8'];
+let apiKey = localStorage.getItem('sb_key') || '';
+let snap = null;
+let faceLogs = [];
+let selectedTubLevel = 50;
+let activeTab = 'tub';
+let rgbTimer = null;
+let tubAnimState = { targetPct: 0, displayPct: 0, running: false, lastUpdateMs: 0 };
+let pollTimer = null;
+
+$('apiKeyInput').value = apiKey;
+
+// Pause CSS animations cleanly when browser tab is hidden
+document.addEventListener('visibilitychange', () => {
+  document.body.classList.toggle('paused-anim', document.hidden);
+});
+
+function toast(msg, isErr = false) {
+  const el = $('toast');
+  el.textContent = msg;
+  el.style.background = isErr ? '#a82828' : '#133840';
+  el.style.display = 'block';
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => { el.style.display = 'none'; }, 3500);
+}
+
+function fmtDur(ms) {
+  const s = Math.max(0, Math.round((Number(ms) || 0) / 1000));
+  return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+}
+
+function fmtTime(ts) {
+  if (!ts) return '—';
+  const d = new Date(ts * 1000);
+  return d.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) + ' ' +
+         d.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' });
+}
+
+async function api(path, method = 'GET', body = null) {
+  const opts = { method, headers: { 'X-API-Key': apiKey } };
+  if (body !== null) {
+    opts.headers['Content-Type'] = 'application/json';
+    opts.body = JSON.stringify(body);
+  }
+  const res = await fetch(path, opts);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.message || data.error || ('Lỗi HTTP ' + res.status));
+  }
+  return data;
+}
+
+function renderSwatches(activeHex) {
+  const box = $('rgbSwatches');
+  if (!box.childElementCount) {
+    for (const hex of SWATCHES) {
+      const b = document.createElement('button');
+      b.className = 'swatch';
+      b.style.background = hex;
+      b.title = hex;
+      b.onclick = () => onRgbColorInput(hex, true);
+      box.appendChild(b);
+    }
+  }
+  const upper = (activeHex || '').toUpperCase();
+  for (const b of box.children) {
+    b.classList.toggle('selected', b.title.toUpperCase() === upper);
+  }
+}
+
+function setBathtubVisual(pct, pouring) {
+  const clamped = Math.max(0, Math.min(100, pct));
+  // Clip path water range: y=78 (empty) down to y=0 (full)
+  const translateY = 78 - (clamped / 100) * 76;
+  $('tubWaterGroup').setAttribute('transform', `translate(0, ${translateY.toFixed(1)})`);
+  $('tubWaveFront').classList.toggle('flowing', pouring);
+  $('tubWaveBack').classList.toggle('flowing', pouring);
+  $('tubPour').classList.toggle('on', pouring);
+  $('tubSvgPct').textContent = Math.round(clamped) + '%';
+  $('tubBar').style.width = clamped.toFixed(1) + '%';
+}
+
+// Smooth interpolation ONLY between confirmed ESP32 packets while actively filling
+function tickAnimations() {
+  if (!document.hidden && tubAnimState.running) {
+    const dt = (performance.now() - tubAnimState.lastUpdateMs) / 1000;
+    // Clamp interpolation to max 2.5% ahead of last confirmed telemetry so UI never fakes progress if disconnected
+    const interp = Math.min(100, tubAnimState.targetPct + Math.min(2.5, dt * (100 / 45)));
+    tubAnimState.displayPct += (interp - tubAnimState.displayPct) * 0.2;
+    setBathtubVisual(tubAnimState.displayPct, true);
+  }
+  requestAnimationFrame(tickAnimations);
+}
+requestAnimationFrame(tickAnimations);
+
+function renderAirChart(series, warnThr, dangerThr) {
+  const svg = $('airChart');
+  const W = 420, H = 136, padL = 38, padR = 10, padT = 10, padB = 20;
+  const pts = Array.isArray(series) ? series : [];
+  if (!pts.length) {
+    svg.innerHTML = '<text x="210" y="72" text-anchor="middle" fill="#658087" font-size="12">Đang thu thập dữ liệu biểu đồ...</text>';
+    return;
+  }
+  const vals = pts.map(p => Number(p.value) || 0);
+  const maxV = Math.max(dangerThr + 400, ...vals, 6000);
+  const minV = Math.max(0, Math.min(warnThr - 1500, ...vals, 3500));
+  const span = Math.max(500, maxV - minV);
+  const yOf = (v) => padT + (1 - (v - minV) / span) * (H - padT - padB);
+  const xOf = (i) => padL + (pts.length === 1 ? (W - padL - padR) / 2 : (i / (pts.length - 1)) * (W - padL - padR));
+  const poly = pts.map((p, i) => `${xOf(i).toFixed(1)},${yOf(Number(p.value) || 0).toFixed(1)}`).join(' ');
+  const yWarn = yOf(warnThr).toFixed(1);
+  const yDanger = yOf(dangerThr).toFixed(1);
+  svg.innerHTML = `
+    <line x1="${padL}" y1="${yDanger}" x2="${W - padR}" y2="${yDanger}" stroke="#c63636" stroke-dasharray="4 3" stroke-width="1.2"/>
+    <text x="4" y="${Number(yDanger) + 4}" font-size="9.5" fill="#c63636" font-weight="700">${dangerThr}</text>
+    <line x1="${padL}" y1="${yWarn}" x2="${W - padR}" y2="${yWarn}" stroke="#c7720c" stroke-dasharray="4 3" stroke-width="1.2"/>
+    <text x="4" y="${Number(yWarn) + 4}" font-size="9.5" fill="#c7720c" font-weight="700">${warnThr}</text>
+    <polyline fill="none" stroke="#2c8396" stroke-width="2.4" stroke-linejoin="round" points="${poly}"/>
+    <text x="${padL}" y="${H - 4}" font-size="10" fill="#658087">Trước đó (${pts.length} mẫu)</text>
+    <text x="${W - padR}" y="${H - 4}" text-anchor="end" font-size="10" fill="#658087">Hiện tại</text>
+  `;
+}
+
+function renderHistory() {
+  const head = $('histHead'), body = $('histBody');
+  const pumps = snap?.pump_history || [];
+  const lights = snap?.light_history || [];
+  const alerts = snap?.air_quality?.history || [];
+  head.innerHTML = '';
+  body.innerHTML = '';
+  const mkRow = (cols, tag = 'td') => {
+    const tr = document.createElement('tr');
+    for (const c of cols) {
+      const el = document.createElement(tag);
+      el.textContent = c == null || c === '' ? '—' : String(c);
+      tr.appendChild(el);
+    }
+    return tr;
+  };
+  if (activeTab === 'tub') {
+    head.appendChild(mkRow(['Bắt đầu', 'Kết thúc', 'Mục tiêu', 'Đạt được', 'Thể tích', 'Thời gian', 'Trạng thái', 'Nguồn', 'Người dùng'], 'th'));
+    const rows = pumps.filter(x => x.device === 'pump');
+    if (!rows.length) body.appendChild(mkRow(['Chưa có lịch sử bơm bồn tắm', '', '', '', '', '', '', '', '']));
+    for (const r of rows) {
+      body.appendChild(mkRow([
+        fmtTime(r.started_at), r.ended_at ? fmtTime(r.ended_at) : 'Đang bơm',
+        r.target_percent ? r.target_percent + '%' : 'Thủ công',
+        (r.achieved_percent ?? '—') + (r.achieved_percent != null ? '%' : ''),
+        `${r.estimated_ml ?? 0} mL (${r.estimated_real_l ?? 0} L)`,
+        r.duration_s != null ? r.duration_s + 's' : '—',
+        r.status === 'completed' ? 'Hoàn thành' : r.status === 'filling' ? 'Đang bơm' : 'Đã dừng',
+        r.source || 'app', r.user_name || '—'
+      ]));
+    }
+  } else if (activeTab === 'shower') {
+    head.appendChild(mkRow(['Bật lúc', 'Tắt lúc', 'Thời lượng', 'Trạng thái', 'Nguồn', 'Người dùng'], 'th'));
+    const rows = pumps.filter(x => x.device === 'shower');
+    if (!rows.length) body.appendChild(mkRow(['Chưa có lịch sử vòi sen', '', '', '', '', '']));
+    for (const r of rows) {
+      body.appendChild(mkRow([
+        fmtTime(r.started_at), r.ended_at ? fmtTime(r.ended_at) : 'Đang chạy',
+        r.duration_s != null ? r.duration_s + 's' : '—',
+        r.status === 'timeout' ? 'Tự ngắt quá giờ' : r.status === 'on' ? 'Đang bật' : 'Đã tắt',
+        r.source || 'app', r.user_name || '—'
+      ]));
+    }
+  } else if (activeTab === 'light') {
+    head.appendChild(mkRow(['Thời điểm', 'Trạng thái', 'Màu ánh sáng', 'Chế độ', 'Sự kiện'], 'th'));
+    if (!lights.length) body.appendChild(mkRow(['Chưa có lịch sử đèn chiếu sáng', '', '', '', '']));
+    for (const r of lights) {
+      body.appendChild(mkRow([
+        fmtTime(r.timestamp), r.enabled ? 'Bật' : 'Tắt',
+        r.current_color === 'WHITE' ? 'Trắng' : r.current_color === 'WARM' ? 'Vàng ấm' : 'Tắt',
+        r.mode === 'AUTO' ? 'Tự động' : 'Thủ công',
+        r.auto_switched ? 'Tự chuyển màu theo lịch' : (r.source || 'Điều khiển')
+      ]));
+    }
+  } else if (activeTab === 'air') {
+    head.appendChild(mkRow(['Bắt đầu', 'Kết thúc', 'Mức độ', 'Đỉnh cảm biến', 'Còi', 'Quạt', 'Tạm tắt còi lúc'], 'th'));
+    if (!alerts.length) body.appendChild(mkRow(['Chưa có lịch sử cảnh báo không khí', '', '', '', '', '', '']));
+    for (const a of alerts) {
+      body.appendChild(mkRow([
+        fmtTime(a.started_at), a.ended_at ? fmtTime(a.ended_at) : 'Đang diễn ra',
+        a.level === 'ADC_SATURATED' || a.status === 'adc_saturated'
+          ? 'Bão hòa tín hiệu'
+          : a.level === 'DANGER'
+            ? 'Nguy hiểm'
+            : a.level === 'WARNING'
+              ? 'Cảnh báo'
+              : 'Lỗi cảm biến',
+        a.peak_mq135 ?? a.mq135 ?? '—',
+        a.buzzer_active ? 'Đang kêu' : (a.alarm_muted ? 'Đã tạm tắt' : 'Tắt'),
+        a.fan_active ? 'Bật' : 'Tắt',
+        a.muted_at ? fmtTime(a.muted_at) : '—'
+      ]));
+    }
+  } else {
+    head.appendChild(mkRow(['Thời điểm', 'Người dùng', 'Trạng thái'], 'th'));
+    if (!faceLogs.length) body.appendChild(mkRow(['Chưa có lịch sử nhận dạng khuôn mặt', '', '']));
+    for (const f of faceLogs.slice(0, 30)) {
+      body.appendChild(mkRow([
+        f.date || fmtTime(f.timestamp), f.name || f.user_id || 'Không rõ',
+        f.session_created ? 'Đã mở phiên sử dụng' : (f.authorization_reason || 'Đã ghi nhận')
+      ]));
+    }
+  }
+}
+
+function render() {
+  if (!snap) return;
+  const t = snap.telemetry || {};
+  const online = Boolean(snap.bathtub?.online || snap.smart_cct?.online || t.devkit_online);
+  const canCtrl = Boolean(snap.control?.ready);
+  const conn = $('connPill');
+  conn.className = 'pill ' + (online ? 'ok' : 'gray');
+  conn.innerHTML = `<span class="dot"></span>${online ? 'Hệ thống sẵn sàng' : 'Đang mất kết nối thiết bị'}`;
+
+  const sess = snap.session || {};
+  const fp = $('facePill');
+  if (sess.authorized && sess.name) {
+    fp.className = 'pill ok';
+    fp.textContent = '👤 ' + sess.name;
+    $('endSessionBtn').style.display = 'inline-block';
+  } else {
+    fp.className = 'pill info';
+    fp.textContent = 'Chế độ điều khiển chung';
+    $('endSessionBtn').style.display = 'none';
+  }
+
+  // Overview Tiles
+  $('ovTemp').textContent = (online && typeof t.temperature === 'number') ? t.temperature.toFixed(1) + ' °C' : '—';
+  $('ovHum').textContent = (online && typeof t.humidity === 'number') ? t.humidity.toFixed(0) + ' %' : '—';
+  $('ovShtNote').textContent = !online ? 'Mất kết nối' : (t.sht30_ok === false ? 'Cảm biến chưa sẵn sàng' : 'Nhiệt độ phòng tắm');
+
+  const pirOn = online && Boolean(t.occupied || t.pir);
+  $('pirDot').classList.toggle('active', pirOn);
+  $('ovPirText').textContent = !online ? 'Không rõ chuyển động' : (pirOn ? 'Phát hiện có người' : 'Không có chuyển động');
+
+  // Air Quality (4 sensor states + 3-tier classification; single-source thresholds)
+  const air = snap.air_quality || {};
+  const airSensorSt = online ? String(air.sensorState || air.sensor_state || 'SENSOR_READY').toUpperCase() : 'OFFLINE';
+  let airSt = online ? String(air.airQualityStatus || air.status || 'UNKNOWN').toUpperCase() : 'UNKNOWN';
+  if (airSt === 'WARMING_UP') airSt = 'SENSOR_WARMUP';
+  const airMeta = {
+    NORMAL: { cls: 'ok', icon: '🟢', text: 'Bình thường' },
+    WARNING: { cls: 'warn', icon: '🟠', text: 'Cảnh báo' },
+    DANGER: { cls: 'danger', icon: '🔴', text: 'Nguy hiểm' },
+    SENSOR_WARMUP: { cls: 'gray', icon: '⏳', text: 'Đang làm nóng cảm biến' },
+    ADC_SATURATED: { cls: 'gray', icon: '⚠️', text: 'Cảm biến bão hòa tín hiệu' },
+    SENSOR_ERROR: { cls: 'gray', icon: '⚠️', text: 'Lỗi cảm biến' },
+    UNKNOWN: { cls: 'gray', icon: '⚪', text: 'Mất kết nối' },
+  }[airSt] || { cls: 'gray', icon: '⚪', text: 'Chưa xác định' };
+
+  const warnThr = typeof air.warningThreshold === 'number' ? air.warningThreshold : null;
+  const dangerThr = typeof air.dangerThreshold === 'number' ? air.dangerThreshold : null;
+  const hystThr = typeof air.hysteresis === 'number' ? air.hysteresis : null;
+
+  $('ovAir').textContent = (online && air.processedValue != null) ? Number(air.processedValue).toLocaleString('vi-VN') : '—';
+  $('ovAirText').textContent = `${airMeta.icon} ${airMeta.text}`;
+  $('airBadge').className = 'pill ' + airMeta.cls;
+  $('airBadge').textContent = `${airMeta.icon} ${airMeta.text}`;
+  $('airVal').textContent = (online && air.processedValue != null)
+    ? `${Number(air.processedValue).toLocaleString('vi-VN')} / 4.095`
+    : '—';
+  $('airWarnLbl').textContent = warnThr != null ? warnThr.toLocaleString('vi-VN') : '—';
+  $('airDangerLbl').textContent = dangerThr != null ? dangerThr.toLocaleString('vi-VN') : '—';
+  $('airBuzzerLbl').textContent = !online ? '—' : air.buzzerState ? '🔔 Đang kêu' : (air.alarmMuted ? '🔇 Đã tạm tắt' : 'Tắt');
+  $('airFanLbl').textContent = !online ? '—' : (air.fan_active ? 'Đang bật' : 'Đang tắt');
+  $('airStartLbl').textContent = air.alert_started_at ? fmtTime(air.alert_started_at) : '—';
+  if (warnThr != null && document.activeElement !== $('cfgAirWarn')) $('cfgAirWarn').value = String(warnThr);
+  if (dangerThr != null && document.activeElement !== $('cfgAirDanger')) $('cfgAirDanger').value = String(dangerThr);
+  if (hystThr != null && document.activeElement !== $('cfgAirHyst')) $('cfgAirHyst').value = String(hystThr);
+  $('airCalBtn').disabled = !online || airSensorSt !== 'SENSOR_READY';
+
+  const ab = $('airAlertBanner'), gAlert = $('globalAlertArea');
+  if (online && airSensorSt === 'SENSOR_READY' && (airSt === 'WARNING' || airSt === 'DANGER')) {
+    const cls = airSt === 'DANGER' ? 'danger' : 'warn';
+    const msg = airSt === 'DANGER'
+      ? `🔴 NGUY HIỂM: Chất lượng không khí ở mức cao (${Number(air.processedValue).toLocaleString('vi-VN')})! ${air.alarmMuted ? 'Còi đã tạm tắt nhưng cảnh báo vẫn đang diễn ra.' : 'Còi cảnh báo đang kêu.'}`
+      : `🟠 CẢNH BÁO: Chất lượng không khí vượt ngưỡng (${Number(air.processedValue).toLocaleString('vi-VN')}). ${air.alarmMuted ? 'Còi đã tạm tắt.' : 'Còi cảnh báo đang hoạt động.'}`;
+    ab.className = 'alert-banner ' + cls;
+    ab.textContent = msg;
+    ab.style.display = 'flex';
+    gAlert.innerHTML = `<div class="alert-banner ${cls}"><span>${msg}</span></div>`;
+    $('airMuteBtn').style.display = air.alarmMuted ? 'none' : 'inline-block';
+    $('airUnmuteBtn').style.display = air.alarmMuted ? 'inline-block' : 'none';
+    $('buzzerIcon').classList.toggle('sounding', Boolean(air.buzzerState));
+  } else if (online && (airSt === 'ADC_SATURATED' || airSt === 'SENSOR_ERROR' || airSt === 'SENSOR_WARMUP')) {
+    ab.className = 'alert-banner gray';
+    ab.textContent = airSt === 'SENSOR_WARMUP'
+      ? '⏳ Cảm biến chất lượng không khí đang làm nóng và ổn định sau khi khởi động (còi tạm khóa).'
+      : airSt === 'ADC_SATURATED'
+        ? '⚠️ Tín hiệu cảm biến không khí đang bị bão hòa gần mức tối đa — vui lòng kiểm tra lại mạch cảm biến trước khi hiệu chuẩn (còi đã khóa để tránh báo giả).'
+        : '⚠️ Cảm biến không khí đang báo lỗi tín hiệu hoặc mất kết nối (còi đã tắt).';
+    ab.style.display = 'flex';
+    gAlert.innerHTML = '';
+    $('airMuteBtn').style.display = 'none';
+    $('airUnmuteBtn').style.display = 'none';
+  } else {
+    ab.style.display = 'none';
+    gAlert.innerHTML = '';
+    $('airMuteBtn').style.display = 'none';
+    $('airUnmuteBtn').style.display = 'none';
+  }
+  renderAirChart(online ? air.series : [], warnThr ?? 1200, dangerThr ?? 1800);
+
+  // Bathtub
+  const tub = snap.bathtub || {};
+  const tubRunning = online && (tub.pumpState === 'on' || tub.operationState === 'filling');
+  const tubConfirmed = online && Boolean(tub.levelValid);
+  const tubPct = online ? (Number(tub.estimatedCurrentPercent) || 0) : 0;
+  tubAnimState.running = tubRunning;
+  tubAnimState.targetPct = tubPct;
+  tubAnimState.lastUpdateMs = performance.now();
+  if (!tubRunning) {
+    tubAnimState.displayPct = tubPct;
+    setBathtubVisual(tubPct, false);
+  }
+  const tubStatusMap = {
+    filling: ['info', 'Đang bơm nước'],
+    completed: ['ok', 'Hoàn thành'],
+    stopped: ['warn', 'Đã dừng'],
+    idle: ['ok', 'Sẵn sàng'],
+    needs_calibration: ['warn', 'Cần xác nhận bồn rỗng'],
+    error: ['danger', 'Lỗi / Quá thời gian'],
+    unknown: ['gray', 'Chưa xác định'],
+  };
+  const [tCls, tLbl] = tubStatusMap[online ? (tub.operationState || 'unknown') : 'unknown'] || ['gray', 'Chưa xác định'];
+  $('tubBadge').className = 'pill ' + tCls;
+  $('tubBadge').textContent = tLbl;
+  $('ovTub').textContent = !online ? '—' : (tubConfirmed ? tubPct + '%' : 'Chưa XN');
+  $('ovTubText').textContent = tLbl;
+  $('tubCurPct').textContent = !online ? '—' : (tubConfirmed ? tubPct + '%' : 'Chưa xác định');
+  $('tubCurMl').textContent = !online ? '—' : (tubConfirmed ? `${tub.estimatedVolumeMl ?? 0} mL` : '—');
+  $('tubCurL').textContent = !online ? '—' : (tubConfirmed ? `${Number(tub.estimatedVolumeLiters ?? 0).toFixed(1)} L` : '—');
+  $('tubTarget').textContent = tub.targetPercent ? `${tub.targetPercent}% (${tub.targetPercent} L)` : '—';
+  $('tubElapsed').textContent = fmtDur(tub.elapsedTimeMs);
+  $('tubRemain').textContent = fmtDur(tub.remainingTimeMs);
+  $('tubConfirmWarn').style.display = (online && !tubConfirmed) ? 'flex' : 'none';
+  for (const btn of document.querySelectorAll('.tub-lvl')) {
+    const p = Number(btn.dataset.pct);
+    btn.classList.toggle('active', p === selectedTubLevel);
+    btn.disabled = !canCtrl || !tubConfirmed;
+  }
+  $('tubStartBtn').disabled = !canCtrl || !tubConfirmed;
+  $('tubStopBtn').disabled = !canCtrl;
+  $('tubEmptyBtn').disabled = !canCtrl;
+  $('stopAllPumpsBtn').disabled = !canCtrl;
+
+  // Shower
+  const sh = snap.shower || {};
+  const shOn = online && Boolean(sh.isOn);
+  $('showerStage').classList.toggle('shower-on', shOn);
+  $('shBadge').className = 'pill ' + (!online ? 'gray' : shOn ? 'info' : 'ok');
+  $('shBadge').textContent = !online ? 'Chưa xác định' : shOn ? 'Đang xả nước' : 'Đã tắt';
+  $('shStateText').textContent = !online ? 'Chưa xác định' : sh.status === 'timeout' ? 'Tự ngắt quá giờ' : shOn ? 'Đang hoạt động' : 'Đã tắt';
+  $('shElapsed').textContent = fmtDur(sh.elapsedTimeMs);
+  const shMaxMin = Math.round((Number(sh.maxRunTime) || 600000) / 60000);
+  $('shMaxText').textContent = shMaxMin + ' phút';
+  $('shOnBtn').disabled = !canCtrl || shOn;
+  $('shOffBtn').disabled = !canCtrl || !shOn;
+
+  // Fan
+  const fan = snap.fan || {};
+  const fanOn = online && Boolean(fan.isOn);
+  const fanMode = fan.mode || 'AUTO';
+  $('fanBlades').classList.toggle('spinning', fanOn);
+  $('fanBadge').className = 'pill ' + (!online ? 'gray' : fanOn ? 'ok' : 'info');
+  $('fanBadge').textContent = !online ? 'Chưa xác định' : (fanOn ? `Đang bật · ${fanMode === 'AUTO' ? 'Tự động' : 'Thủ công'}` : `Đã tắt · ${fanMode === 'AUTO' ? 'Tự động' : 'Thủ công'}`);
+  $('fanMainText').textContent = !online ? 'Chưa xác định' : fanOn ? 'Quạt thông gió đang chạy' : 'Quạt thông gió đang tắt';
+  const fanReasons = {
+    air_quality_alert: 'Tự bật để hút khí do cảnh báo chất lượng không khí.',
+    high_humidity: 'Tự bật do độ ẩm phòng tắm cao.',
+    high_temperature: 'Tự bật do nhiệt độ phòng tắm cao.',
+    pir_occupancy: 'Tự bật khi phát hiện có người trong phòng tắm.',
+    manual_on: 'Đang bật theo chế độ Thủ công.',
+    manual_off: 'Đang tắt theo chế độ Thủ công.',
+    idle: 'Chế độ tự động đang theo dõi môi trường.',
+  };
+  $('fanReasonText').textContent = fanReasons[fan.reason] || 'Đang theo dõi môi trường phòng tắm.';
+  $('fanAutoBtn').classList.toggle('active', fanMode === 'AUTO');
+  $('fanManualBtn').classList.toggle('active', fanMode === 'MANUAL');
+  $('fanOnBtn').disabled = !canCtrl;
+  $('fanOffBtn').disabled = !canCtrl;
+  $('ovWaterFan').textContent = !online ? '—' : `Sen: ${shOn ? 'Bật' : 'Tắt'} · Quạt: ${fanOn ? 'Bật' : 'Tắt'}`;
+
+  // Smart CCT Lighting
+  const cct = snap.smart_cct || {};
+  const cctOn = online && Boolean(cct.isOn);
+  const curCol = online ? (cct.currentColor || 'OFF') : 'OFF';
+  const cctStage = $('cctStage');
+  cctStage.className = 'stage cct-stage ' + (!cctOn ? 'off' : curCol === 'WARM' ? 'warm' : 'white');
+  const isDay = cct.period === 'DAY';
+  $('cctOrb').textContent = isDay ? '☀️' : '🌙';
+  $('cctBadge').className = 'pill ' + (!online ? 'gray' : cctOn ? (curCol === 'WARM' ? 'warn' : 'info') : 'ok');
+  $('cctBadge').textContent = !online ? 'Chưa xác định' : cctOn ? (curCol === 'WARM' ? 'Vàng ấm đang bật' : 'Ánh sáng trắng đang bật') : 'Đã tắt';
+  $('cctMainLabel').textContent = !online ? 'Mất kết nối đèn' : !cctOn ? 'Đèn chiếu sáng đang tắt' : curCol === 'WARM' ? 'Đang chiếu ánh sáng vàng ấm' : 'Đang chiếu ánh sáng trắng';
+  $('cctSubLabel').textContent = `Chế độ ${cct.mode === 'AUTO' ? 'Tự động' : 'Thủ công'} · Lịch ${cct.dayStartTime || '06:00'} Trắng / ${cct.nightStartTime || '18:00'} Vàng ấm`;
+  $('cctNextLabel').textContent = (online && cct.mode === 'AUTO' && cct.nextSwitchTime) ? `Chuyển màu tự động tiếp theo lúc ${cct.nextSwitchTime}` : '';
+  $('cctLocalTime').textContent = (online && cct.local_time) ? cct.local_time : '—';
+  $('cctCurColor').textContent = !online ? '—' : curCol === 'WHITE' ? 'Trắng' : curCol === 'WARM' ? 'Vàng ấm' : 'Tắt';
+  $('cctNextTime').textContent = (online && cct.nextSwitchTime) ? cct.nextSwitchTime : '—';
+  $('cctSyncWarn').style.display = (online && !cct.timeSynced) ? 'flex' : 'none';
+  $('cctModeAuto').classList.toggle('active', cct.mode === 'AUTO');
+  $('cctModeManual').classList.toggle('active', cct.mode === 'MANUAL');
+  $('cctColorWhite').classList.toggle('active', cct.requestedColor === 'WHITE' || cct.manual_color === 'WHITE');
+  $('cctColorWarm').classList.toggle('warm-active', cct.requestedColor === 'WARM' || cct.manual_color === 'WARM');
+  $('cctOnBtn').disabled = !canCtrl;
+  $('cctOffBtn').disabled = !canCtrl;
+  $('ovLight').textContent = !online ? '—' : cctOn ? (curCol === 'WARM' ? 'Đèn Vàng' : 'Đèn Trắng') : 'Đèn Tắt';
+
+  // Decorative RGB
+  const rgb = t.rgb || {};
+  const rgbOn = online && rgb.state === 'on';
+  const rgbHex = rgb.color || '#B8E4D8';
+  const rgbB = typeof rgb.brightness === 'number' ? rgb.brightness : 50;
+  $('rgbBadge').className = 'pill ' + (!online ? 'gray' : rgbOn ? 'info' : 'ok');
+  $('rgbBadge').textContent = !online ? 'Chưa xác định' : rgbOn ? `Đang bật · ${rgbB}%` : 'Đã tắt';
+  const prev = $('rgbPreview');
+  prev.style.background = rgbHex;
+  prev.style.opacity = rgbOn ? String(Math.max(0.25, rgbB / 100)) : '0.25';
+  prev.style.boxShadow = rgbOn ? `0 0 24px ${rgbHex}` : 'none';
+  if (document.activeElement !== $('rgbPicker')) $('rgbPicker').value = rgbHex;
+  if (document.activeElement !== $('rgbBright')) { $('rgbBright').value = rgbB; $('rgbBrightVal').textContent = rgbB + '%'; }
+  $('rgbHexLabel').textContent = rgbHex.toUpperCase();
+  renderSwatches(rgbHex);
+  $('ovRgbText').textContent = !online ? 'Đèn trang trí: —' : (rgbOn ? `RGB đang bật (${rgbHex})` : 'Đèn trang trí: Tắt');
+  $('rgbOnBtn').disabled = !canCtrl;
+  $('rgbOffBtn').disabled = !canCtrl;
+
+  // Developer Mode diagnostics (kept out of main user UI)
+  $('devDiagBox').textContent = JSON.stringify({
+    gateway_online: snap.lan?.gateway_online,
+    devkit_online: t.devkit_online,
+    control_ready: snap.control?.ready,
+    mq135_sensor_state: air.sensorState,
+    mq135_air_status: air.airQualityStatus,
+    mq135_raw_adc: air.rawAdc,
+    mq135_gpio35_mv: air.pinMv,
+    mq135_ao_mv_est: air.aoMv,
+    mq135_divider_ratio: air.dividerRatio,
+    mq135_rs_ohm: air.rsOhm,
+    mq135_r0_ohm: air.r0Ohm,
+    mq135_calibrated: air.calibrated,
+    mq135_filtered_adc: air.processedValue,
+    mq135_unit: air.measurementUnit,
+    mq135_thresholds: {
+      baseline: air.baseline,
+      warning: air.warningThreshold,
+      danger: air.dangerThreshold,
+      hysteresis: air.hysteresis,
+      source: air.configSource,
+    },
+    cct_ch_a_gpio19: cct.ch_a_gpio19,
+    cct_ch_b_gpio26: cct.ch_b_gpio26,
+    cct_white_hw_confirmed: cct.white_hw_confirmed,
+    system_health: snap.system_health?.status,
+  }, null, 2);
+
+  renderHistory();
+}
+
+async function poll() {
+  if (!apiKey) return;
+  try {
+    snap = await api('/api/state?transport=lan');
+    render();
+  } catch (e) {
+    $('connPill').className = 'pill danger';
+    $('connPill').innerHTML = '<span class="dot"></span>Lỗi kết nối';
+  }
+}
+
+async function loadFaceLogs() {
+  if (!apiKey) return;
+  try {
+    faceLogs = await api('/api/logs?transport=lan');
+    if (activeTab === 'face') renderHistory();
+  } catch (_) {}
+}
+
+async function runAction(fn, okMsg) {
+  try {
+    await fn();
+    if (okMsg) toast(okMsg);
+    setTimeout(poll, 220);
+  } catch (e) {
+    toast(e.message, true);
+  }
+}
+
+// Event bindings
+$('connectBtn').onclick = () => {
+  apiKey = $('apiKeyInput').value.trim();
+  localStorage.setItem('sb_key', apiKey);
+  poll(); loadFaceLogs();
+  toast('Đã cập nhật thông tin kết nối');
+};
+$('refreshBtn').onclick = () => { poll(); loadFaceLogs(); };
+$('endSessionBtn').onclick = () => runAction(() => api('/api/session/end', 'POST', {}), 'Đã kết thúc phiên');
+
+for (const btn of document.querySelectorAll('.tub-lvl')) {
+  btn.onclick = () => {
+    selectedTubLevel = Number(btn.dataset.pct);
+    for (const b of document.querySelectorAll('.tub-lvl')) b.classList.toggle('active', Number(b.dataset.pct) === selectedTubLevel);
+  };
+}
+$('tubStartBtn').onclick = () => runAction(() => api('/api/bathtub/fill', 'POST', { target_percent: selectedTubLevel, authority: 'manual' }), `Đang bơm bồn tắm đến ${selectedTubLevel}%`);
+$('tubStopBtn').onclick = () => runAction(() => api('/api/bathtub/stop', 'POST', { authority: 'manual' }), 'Đã gửi lệnh dừng bơm bồn tắm');
+$('tubEmptyBtn').onclick = () => runAction(() => api('/api/bathtub/confirm-empty', 'POST', { authority: 'manual' }), 'Đã xác nhận bồn rỗng (0%)');
+$('stopAllPumpsBtn').onclick = () => runAction(() => api('/api/pumps/stop-all', 'POST', { authority: 'manual' }), 'Đã dừng tất cả máy bơm');
+
+$('shOnBtn').onclick = () => runAction(() => api('/api/shower/control', 'POST', { state: 'on', authority: 'manual' }), 'Đã bật vòi sen');
+$('shOffBtn').onclick = () => runAction(() => api('/api/shower/control', 'POST', { state: 'off', authority: 'manual' }), 'Đã tắt vòi sen');
+$('shSaveCfgBtn').onclick = () => {
+  const mins = Math.max(1, Math.min(30, Number($('shMaxMin').value) || 10));
+  runAction(() => api('/api/shower/config', 'POST', { max_run_ms: mins * 60000 }), `Đã lưu giới hạn vòi sen ${mins} phút`);
+};
+
+$('cctOnBtn').onclick = () => runAction(() => api('/api/light/control', 'POST', { enabled: true, authority: 'manual' }), 'Đã bật đèn chiếu sáng');
+$('cctOffBtn').onclick = () => runAction(() => api('/api/light/control', 'POST', { enabled: false, authority: 'manual' }), 'Đã tắt đèn chiếu sáng');
+$('cctModeAuto').onclick = () => runAction(() => api('/api/light/control', 'POST', { mode: 'AUTO', authority: 'manual' }), 'Đã chuyển đèn sang chế độ Tự động');
+$('cctModeManual').onclick = () => runAction(() => api('/api/light/control', 'POST', { mode: 'MANUAL', authority: 'manual' }), 'Đã chuyển đèn sang chế độ Thủ công');
+$('cctColorWhite').onclick = () => runAction(() => api('/api/light/control', 'POST', { mode: 'MANUAL', manual_color: 'WHITE', authority: 'manual' }), 'Đã chọn ánh sáng Trắng');
+$('cctColorWarm').onclick = () => runAction(() => api('/api/light/control', 'POST', { mode: 'MANUAL', manual_color: 'WARM', authority: 'manual' }), 'Đã chọn ánh sáng Vàng ấm');
+$('cctSaveSchedBtn').onclick = () => runAction(() => api('/api/light/schedule', 'POST', {
+  white_start: $('cctWhiteStart').value, warm_start: $('cctWarmStart').value, authority: 'manual'
+}), 'Đã lưu lịch chiếu sáng tự động');
+
+function sendRgb(state, color, brightness) {
+  runAction(() => api('/api/command', 'POST', {
+    transport: 'lan', authority: 'manual', client_source: 'web',
+    device: 'rgb', state, lighting: { color: color.toUpperCase(), brightness: Number(brightness) }
+  }));
+}
+function onRgbColorInput(hex, immediate = false) {
+  $('rgbPicker').value = hex;
+  $('rgbHexLabel').textContent = hex.toUpperCase();
+  $('rgbPreview').style.background = hex;
+  renderSwatches(hex);
+  const isOn = snap?.telemetry?.rgb?.state === 'on';
+  if (!isOn) { toast('Đã chọn màu mới — bật đèn RGB để chiếu sáng'); return; }
+  clearTimeout(rgbTimer);
+  const bright = Number($('rgbBright').value);
+  if (immediate) sendRgb('on', hex, bright);
+  else rgbTimer = setTimeout(() => sendRgb('on', hex, bright), 110);
+}
+$('rgbPicker').oninput = (e) => onRgbColorInput(e.target.value, false);
+$('rgbBright').oninput = (e) => {
+  $('rgbBrightVal').textContent = e.target.value + '%';
+  if (snap?.telemetry?.rgb?.state === 'on') {
+    clearTimeout(rgbTimer);
+    rgbTimer = setTimeout(() => sendRgb('on', $('rgbPicker').value, Number(e.target.value)), 110);
+  }
+};
+$('rgbOnBtn').onclick = () => sendRgb('on', $('rgbPicker').value, Number($('rgbBright').value));
+$('rgbOffBtn').onclick = () => runAction(() => api('/api/command', 'POST', { transport: 'lan', authority: 'manual', client_source: 'web', device: 'rgb', state: 'off' }), 'Đã tắt đèn RGB');
+
+$('airMuteBtn').onclick = () => runAction(() => api('/api/air-quality/mute', 'POST', { mute: true }), 'Đã tạm tắt âm thanh còi cảnh báo');
+$('airUnmuteBtn').onclick = () => runAction(() => api('/api/air-quality/mute', 'POST', { mute: false }), 'Đã bật lại còi cảnh báo');
+$('saveAirCfgBtn').onclick = () => runAction(() => api('/api/air-quality/config', 'POST', {
+  warning_threshold: Number($('cfgAirWarn').value),
+  danger_threshold: Number($('cfgAirDanger').value),
+  hysteresis: Number($('cfgAirHyst').value),
+}), 'Đã lưu ngưỡng cảnh báo không khí (thang ADC 12-bit)');
+$('airCalBtn').onclick = () => runAction(() => api('/api/air-quality/calibrate', 'POST', { auto_thresholds: true }), 'Đã gửi lệnh hiệu chuẩn nền không khí sạch xuống cảm biến');
+$('airResetBtn').onclick = () => runAction(() => api('/api/air-quality/reset', 'POST', {}), 'Đã khôi phục cấu hình cảm biến không khí về mặc định');
+
+$('fanOnBtn').onclick = () => runAction(() => api('/api/command', 'POST', { transport: 'lan', authority: 'manual', client_source: 'web', device: 'fan', state: 'on' }), 'Đã bật quạt thông gió');
+$('fanOffBtn').onclick = () => runAction(() => api('/api/command', 'POST', { transport: 'lan', authority: 'manual', client_source: 'web', device: 'fan', state: 'off' }), 'Đã tắt quạt thông gió');
+$('fanAutoBtn').onclick = () => runAction(() => api('/api/fan/mode', 'POST', { mode: 'AUTO' }), 'Đã chuyển quạt sang chế độ Tự động');
+$('fanManualBtn').onclick = () => runAction(() => api('/api/fan/mode', 'POST', { mode: 'MANUAL' }), 'Đã chuyển quạt sang chế độ Thủ công');
+
+for (const tb of document.querySelectorAll('.tab-btn')) {
+  tb.onclick = () => {
+    activeTab = tb.dataset.tab;
+    for (const b of document.querySelectorAll('.tab-btn')) b.classList.toggle('active', b === tb);
+    renderHistory();
+  };
+}
+
+renderSwatches('#B8E4D8');
+if (apiKey) { poll(); loadFaceLogs(); }
+else { $('devPanel').open = true; }
+pollTimer = setInterval(poll, 1200);
+setInterval(loadFaceLogs, 15000);
+</script>
+</body>
+</html>

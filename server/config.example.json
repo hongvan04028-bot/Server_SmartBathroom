@@ -1,0 +1,25 @@
+{
+  "room_id": "room_1",
+  "project_id": "smartbathroom",
+  "firestore_database_id": "(default)",
+  "service_account": "serviceAccountKey.json",
+  "api_key": "REPLACE_WITH_LOCAL_API_KEY",
+  "http_host": "0.0.0.0",
+  "http_port": 8088,
+  "ws_host": "0.0.0.0",
+  "ws_port": 7788,
+  "timezone": "Asia/Ho_Chi_Minh",
+  "allowed_device_serials": [
+    "ZXQL19027433"
+  ],
+  "allowed_device_ips": [
+    "192.168.137.163"
+  ],
+  "allowed_face_modes": [
+    "8"
+  ],
+  "face_max_age_seconds": 30,
+  "session_seconds": 1200,
+  "users": {},
+  "gateway_key": "REPLACE_WITH_LOCAL_GATEWAY_KEY"
+}

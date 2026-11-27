@@ -1,0 +1,28 @@
+services:
+  - type: web
+    name: smart-bathroom-cloud-staging
+    runtime: python
+    rootDir: Server
+    region: singapore
+    plan: free
+    buildCommand: pip install -r requirements.txt -r requirements-online-music.txt
+    startCommand: python server/face_bridge.py --config /etc/secrets/config.json
+    healthCheckPath: /health
+    envVars:
+      - key: TZ
+        value: Asia/Ho_Chi_Minh
+      - key: SB_DATA_DIR
+        value: /tmp/smartbathroom_data
+      - key: SB_ALLOWED_DEVICE_IPS
+        value: "*"
+      - key: SB_RATE_LIMIT_RPM
+        value: "300"
+      - key: SB_RENDER_TEST_SAFE_MODE
+        value: "1"
+      # Configure these as SECRET environment variables in Render Dashboard
+      # (NEVER put real secrets in render.yaml or Git):
+      # - key: SB_FACE_PROXY_KEY   (sync: false)
+      # - key: SB_API_KEY          (sync: false)
+      # - key: SB_GATEWAY_KEY      (sync: false)
+      # - key: SB_CONFIG_JSON      (optional if not using /etc/secrets/config.json)
+      # - key: SB_FIREBASE_SERVICE_ACCOUNT_JSON (optional if not using /etc/secrets/serviceAccountKey.json)

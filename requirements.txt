@@ -1,0 +1,4 @@
+aiohttp>=3.10,<4
+websockets>=15,<16
+firebase-admin>=6.5,<8
+tzdata>=2024.1
