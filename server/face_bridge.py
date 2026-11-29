@@ -143,6 +143,7 @@ class _AiohttpFaceSocket:
         self.request = _AiohttpFaceRequest(path)
         self._on_ping = on_ping
         self._on_binary = on_binary
+        self.last_rx = time.monotonic()
 
     @property
     def close_code(self):
@@ -150,6 +151,10 @@ class _AiohttpFaceSocket:
 
     async def send(self, text: str):
         await self._ws.send_str(text)
+
+    async def ping(self, payload: bytes = b"sb-ka"):
+        if not self._ws.closed:
+            await self._ws.ping(payload)
 
     async def close(self, code: int = 1000, reason: str = ""):
         if not self._ws.closed:
@@ -162,16 +167,20 @@ class _AiohttpFaceSocket:
         while True:
             msg = await self._ws.receive()
             if msg.type == WSMsgType.TEXT:
+                self.last_rx = time.monotonic()
                 return msg.data
             if msg.type == WSMsgType.PING:
+                self.last_rx = time.monotonic()
                 if not self._ws.closed:
                     await self._ws.pong(msg.data)
                 if self._on_ping:
                     self._on_ping(len(msg.data or b""))
                 continue
             if msg.type == WSMsgType.PONG:
+                self.last_rx = time.monotonic()
                 continue
             if msg.type == WSMsgType.BINARY:
+                self.last_rx = time.monotonic()
                 if self._on_binary:
                     self._on_binary(len(msg.data or b""))
                 continue
@@ -224,6 +233,8 @@ class Bridge:
                 content_type="application/json",
             )
         payload = {"cmd": cmd, "sn": sn}
+        if cmd == "getuserlist":
+            payload["stn"] = True
         if isinstance(params, dict):
             for k, v in params.items():
                 if k not in {"cmd", "sn"}:
@@ -234,7 +245,18 @@ class Bridge:
         self._test_cmd_waiters[key] = fut
         try:
             self.record_face_event("SERVER_CMD_TX", sn=sn, cmd=cmd)
-            await sock.send(json.dumps(payload))
+            try:
+                await sock.send(json.dumps(payload))
+            except Exception as exc:
+                if self.face_sockets.get(sn) is sock:
+                    self.face_sockets.pop(sn, None)
+                    if sn in self.face_stats:
+                        self.face_stats[sn]["online"] = False
+                self.record_face_event("SERVER_CMD_SEND_FAILED", sn=sn, cmd=cmd, err=type(exc).__name__)
+                raise web.HTTPServiceUnavailable(
+                    text=json.dumps({"error": "FACE_DEVICE_OFFLINE", "sn": sn}),
+                    content_type="application/json",
+                )
             reply = await asyncio.wait_for(fut, timeout=timeout)
             self.record_face_event("SERVER_CMD_RX", sn=sn, cmd=cmd, result=reply.get("result"))
             return {"ok": True, "sn": sn, "cmd": cmd, "reply": _redact_face_payload(reply)}
@@ -317,7 +339,29 @@ class Bridge:
 
         adapted = _AiohttpFaceSocket(ws, ip, path, on_ping=on_ping, on_binary=on_binary)
         adapted._ping_counter = ping_counter
-        await self.ws(adapted)
+
+        async def _server_keepalive():
+            try:
+                while not ws.closed:
+                    await asyncio.sleep(20.0)
+                    if ws.closed:
+                        return
+                    if time.monotonic() - adapted.last_rx > 45.0:
+                        self.record_face_event("KEEPALIVE_TIMEOUT", sn=ping_counter["sn"] or "unregistered", ip=ip)
+                        await adapted.close(1001, "Keepalive timeout")
+                        return
+                    await adapted.ping(b"sb-ka")
+            except (asyncio.CancelledError, ConnectionResetError, RuntimeError):
+                return
+            except Exception:
+                return
+
+        ka_task = asyncio.create_task(_server_keepalive())
+        try:
+            await self.ws(adapted)
+        finally:
+            ka_task.cancel()
+            await asyncio.gather(ka_task, return_exceptions=True)
         return ws
 
     async def ws(self, socket):
@@ -379,7 +423,10 @@ class Bridge:
                     if allowed:
                         if hasattr(socket, "_ping_counter"):
                             socket._ping_counter["sn"] = sn
+                        prev_sock = self.face_sockets.get(sn)
                         self.face_sockets[sn] = socket
+                        if prev_sock is not None and prev_sock is not socket:
+                            asyncio.create_task(prev_sock.close(1000, "Replaced by newer connection"))
                         st = self.face_stats.setdefault(sn, {"connections": 0, "pings_rx": 0})
                         st["connections"] += 1
                         st["online"] = True
@@ -450,9 +497,9 @@ class Bridge:
         finally:
             if registered_sn and self.face_sockets.get(registered_sn) is socket:
                 self.face_sockets.pop(registered_sn, None)
-            if registered_sn and registered_sn in self.face_stats:
-                self.face_stats[registered_sn]["online"] = False
-                self.face_stats[registered_sn]["last_disconnected_at"] = iso(time.time())
+                if registered_sn in self.face_stats:
+                    self.face_stats[registered_sn]["online"] = False
+                    self.face_stats[registered_sn]["last_disconnected_at"] = iso(time.time())
             await directory.close()
 
     async def sync_once(self):
