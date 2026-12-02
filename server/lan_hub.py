@@ -1166,10 +1166,19 @@ class LanHub:
         telemetry = dict(self.gateway_state.get("telemetry") or {}) if self.online() else {}
         if telemetry:
             telemetry["music"] = self.s3_music.snapshot()
+            if "temperature" in telemetry and "temperature_c" not in telemetry:
+                telemetry["temperature_c"] = telemetry["temperature"]
+            if "humidity" in telemetry and "humidity_pct" not in telemetry:
+                telemetry["humidity_pct"] = telemetry["humidity"]
         # gateway_at is server receipt time for this *display* snapshot only.
         if telemetry:
             telemetry["gateway_at"] = time.time()
         last_known = dict(self.last_known_telemetry, stale=not self.online()) if self.last_known_telemetry else {}
+        if last_known:
+            if "temperature" in last_known and "temperature_c" not in last_known:
+                last_known["temperature_c"] = last_known["temperature"]
+            if "humidity" in last_known and "humidity_pct" not in last_known:
+                last_known["humidity_pct"] = last_known["humidity"]
         is_online = self.online() and telemetry.get("devkit_online") is True
         raw_tub = telemetry.get("bathtub") if isinstance(telemetry.get("bathtub"), dict) else {}
         now_ts = telemetry.get("received_at") or time.time()

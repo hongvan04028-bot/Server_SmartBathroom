@@ -478,7 +478,7 @@ class OnlineMusic:
     @music_errors
     async def library(self, request):
         from music_library import MusicLibrary
-        store = MusicLibrary(self.hub.db)
+        store = getattr(self.bridge, 'music_libraries', None) or MusicLibrary(self.hub.db, self.bridge.store)
         if request.method=='GET':
             owner=request.query.get('owner','guest')
             if owner!='guest' and not any(str(row['user_id'])==owner for row in self.bridge.users.list()):

@@ -685,6 +685,12 @@ def create_app(bridge: Bridge):
             async with bridge.cloud_lock:
                 session = await asyncio.to_thread(bridge.store.get, "session") or {}
                 telemetry = await asyncio.to_thread(bridge.store.get, "telemetry") or {}
+        if isinstance(telemetry, dict):
+            telemetry = dict(telemetry)
+            if "temperature" in telemetry and "temperature_c" not in telemetry:
+                telemetry["temperature_c"] = telemetry["temperature"]
+            if "humidity" in telemetry and "humidity_pct" not in telemetry:
+                telemetry["humidity_pct"] = telemetry["humidity"]
         snap = hub.snapshot()
         return web.json_response({"session": session, "telemetry": telemetry, "server_time": time.time(),
                                   "bathtub": snap["bathtub"], "shower": snap["shower"],
