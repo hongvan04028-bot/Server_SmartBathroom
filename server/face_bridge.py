@@ -105,6 +105,10 @@ class Outbox:
         with self.db:
             self.db.execute("UPDATE events SET done=1 WHERE id=?", (event_id,))
 
+    def is_done(self, event_id) -> bool:
+        row = self.db.execute("SELECT done FROM events WHERE id=?", (event_id,)).fetchone()
+        return bool(row and row[0] == 1)
+
     def recent(self):
         return [json.loads(r[0]) for r in self.db.execute("SELECT payload FROM events ORDER BY rowid DESC LIMIT 20")]
 
@@ -203,6 +207,7 @@ class Bridge:
         self.face_sockets: dict[str, object] = {}
         self.face_stats: dict[str, dict] = {}
         self._test_cmd_waiters: dict[tuple[str, str], asyncio.Future] = {}
+        self._gateway_face_rate: deque[float] = deque(maxlen=120)
 
     def record_face_event(self, kind: str, **fields):
         entry = {"ts": iso(time.time()), "kind": kind}
@@ -502,15 +507,11 @@ class Bridge:
                     self.face_stats[registered_sn]["last_disconnected_at"] = iso(time.time())
             await directory.close()
 
-    async def sync_once(self):
-        user_worked = await self.face_users.sync_once()
-        pending = self.outbox.pending()
-        if not pending: return user_worked
-        event_id, item = pending
+    def _local_cloudtime(self) -> str:
+        return datetime.now(ZoneInfo(self.cfg["timezone"])).strftime("%Y-%m-%d %H:%M:%S")
+
+    async def _commit_face_event(self, event_id: str, item: dict) -> dict:
         user = self.cfg["users"].get(item["user_id"], {})
-        if item["recognized"] and self.face_users.pending_for(item["user_id"]):
-            self.log_face_wait(event_id, "USER_SYNC_PENDING")
-            return user_worked
         item = dict(item, registered=item["recognized"] and user.get("enabled") is True and bool(user.get("name", "").strip()))
         if item["registered"]:
             item["name"] = user["name"]
@@ -522,19 +523,23 @@ class Bridge:
                       else "STALE_OR_INVALID_TIME")
             self.outbox.done(event_id)
             print(f"[FACE SKIP] face={event_id} reason={reason} storage=local", flush=True)
-            return True
+            return {"committed": True, "accepted": False, "duplicate": False, "session_created": False, "reason": reason}
         self.log_face_wait(event_id, "CLOUD_SYNC_PENDING")
+        updates = {}
+        active = False
+        log = {}
         async with self.cloud_lock:
+            if self.outbox.is_done(event_id):
+                return {"committed": True, "accepted": True, "duplicate": True, "session_created": False, "reason": "ALREADY_COMMITTED"}
             if await asyncio.to_thread(self.store.get, "face_logs/" + event_id):
                 # A previous atomic commit may have succeeded before its reply was lost.
                 # Never turn that old event into a new session after logout/restart.
                 self.outbox.done(event_id)
                 print(f"[FIREBASE] face={event_id} ALREADY_COMMITTED session_created=False", flush=True)
-                return True
+                return {"committed": True, "accepted": True, "duplicate": True, "session_created": False, "reason": "ALREADY_COMMITTED"}
             current = await asyncio.to_thread(self.store.get, "session") or {}
             ok, reason = eligible(item, self.cfg, time.time())
             active = current.get("authorized") is True and current.get("expires_at", 0) > time.time()
-            updates = {}
             log = dict(item, authorization_reason=reason, session_created=False)
             if ok and not active:
                 sid = event_id[:32]
@@ -565,9 +570,10 @@ class Bridge:
                     log["authorization_reason"] = reason
                     updates["face_logs/" + event_id] = log
                     await asyncio.to_thread(self.store.update, updates)
+                    self.last_cloud_ok = time.time()
                     self.outbox.done(event_id)
                     print(f"[FIREBASE] face={event_id} {reason} session_created=False", flush=True)
-                    return True
+                    return {"committed": True, "accepted": True, "duplicate": False, "session_created": False, "reason": reason}
                 updates["session"] = session
                 log.update(session_created=True, session_id=sid)
             elif active:
@@ -592,6 +598,170 @@ class Bridge:
             # Notify apps on the committed Face event, independently of the periodic
             # gateway broadcast. A failed cloud write never reaches this point.
             await self.hub.broadcast({"type": "snapshot", "data": self.hub.snapshot(), "logs": self.hub.logs})
+        return {
+            "committed": True,
+            "accepted": True,
+            "duplicate": False,
+            "session_created": bool(log.get("session_created")),
+            "reason": str(log.get("authorization_reason") or "OK"),
+        }
+
+    async def ingest_gateway_face_log(self, payload: dict) -> dict:
+        """Durable ingestion for lightweight AI08 face_log forwarded via /ws/gateway.
+
+        Never issues ok=True until Cloud Firestore commit succeeds (or Firestore confirms
+        the exact event was already committed previously). Images/biometrics are never accepted.
+        """
+        local_time = self._local_cloudtime()
+        seq_raw = payload.get("seq", 0)
+        seq = seq_raw if type(seq_raw) is int and 0 <= seq_raw <= 0xFFFFFFFF else 0
+        logindex_raw = payload.get("logindex", 0)
+        logindex = logindex_raw if type(logindex_raw) is int and -1 <= logindex_raw <= 0x7FFFFFFF else 0
+
+        def _reply(ok: bool, reason: str, count: int = 0, duplicate: bool = False, session_created: bool = False) -> dict:
+            out = {
+                "type": "face_log_ack",
+                "seq": seq,
+                "ok": ok,
+                "count": count,
+                "logindex": logindex,
+                "cloudtime": self._local_cloudtime(),
+                "reason": reason,
+            }
+            if duplicate:
+                out["duplicate"] = True
+            if session_created:
+                out["session_created"] = True
+            return out
+
+        now_m = time.monotonic()
+        while self._gateway_face_rate and now_m - self._gateway_face_rate[0] >= 60.0:
+            self._gateway_face_rate.popleft()
+        if len(self._gateway_face_rate) >= 60:
+            self.record_face_event("GATEWAY_FACE_RATE_LIMITED", seq=seq)
+            return _reply(False, "RATE_LIMITED")
+        self._gateway_face_rate.append(now_m)
+
+        sn = payload.get("sn")
+        if not isinstance(sn, str) or not sn.strip() or len(sn) > 128:
+            self.record_face_event("GATEWAY_FACE_REJECTED", seq=seq, reason="INVALID_SERIAL")
+            return _reply(False, "INVALID_SERIAL")
+        sn = sn.strip()
+        if sn not in self.cfg["allowed_device_serials"]:
+            self.record_face_event("GATEWAY_FACE_REJECTED", sn=sn, seq=seq, reason="DEVICE_NOT_ALLOWED")
+            return _reply(False, "DEVICE_NOT_ALLOWED")
+
+        raw_records = payload.get("record")
+        if raw_records is None:
+            raw_records = [{
+                "enrollid": payload.get("enrollid", payload.get("id")),
+                "name": payload.get("name", ""),
+                "time": payload.get("time", ""),
+                "mode": payload.get("mode"),
+                "event": payload.get("event"),
+            }]
+        elif isinstance(raw_records, dict):
+            raw_records = [raw_records]
+        if not isinstance(raw_records, list) or not (1 <= len(raw_records) <= 16):
+            self.record_face_event("GATEWAY_FACE_REJECTED", sn=sn, seq=seq, reason="INVALID_RECORD_BATCH")
+            return _reply(False, "INVALID_RECORD_BATCH")
+
+        clean_records = []
+        for rec in raw_records:
+            if not isinstance(rec, dict):
+                return _reply(False, "INVALID_RECORD")
+            uid_raw = rec.get("enrollid", rec.get("id"))
+            when_raw = rec.get("time")
+            if type(uid_raw) not in (int, str) or not str(uid_raw).strip():
+                return _reply(False, "MISSING_ENROLLID")
+            if not isinstance(when_raw, str) or not when_raw.strip() or len(when_raw) > 64:
+                return _reply(False, "MISSING_TIME")
+            name_raw = rec.get("name", "")
+            if name_raw is None:
+                name_raw = ""
+            if not isinstance(name_raw, str) or len(name_raw) > 128:
+                return _reply(False, "INVALID_NAME")
+            mode_raw = rec.get("mode")
+            event_raw = rec.get("event")
+            if mode_raw is not None and type(mode_raw) not in (int, str):
+                return _reply(False, "INVALID_MODE")
+            if event_raw is not None and type(event_raw) not in (int, str):
+                return _reply(False, "INVALID_EVENT")
+            clean_records.append({
+                "enrollid": str(uid_raw).strip()[:64],
+                "name": name_raw[:128],
+                "time": when_raw.strip()[:64],
+                "mode": mode_raw,
+                "event": event_raw,
+            })
+
+        st = self.face_stats.setdefault(sn, {"connections": 0, "pings_rx": 0})
+        st["transport"] = "gateway_uart"
+        st["online"] = True
+        st["last_gateway_face_at"] = iso(time.time())
+        st["gateway_logs_rx"] = st.get("gateway_logs_rx", 0) + len(clean_records)
+
+        any_dup = False
+        any_session = False
+        last_reason = "OK"
+        for rec in clean_records:
+            item = normalize({"sn": sn}, rec, self.cfg, time.time())
+            try:
+                added = self.outbox.add(item)
+            except (sqlite3.Error, OSError):
+                self.record_face_event("GATEWAY_FACE_OUTBOX_ERROR", sn=sn, seq=seq)
+                return _reply(False, "OUTBOX_UNAVAILABLE")
+
+            print(
+                f"[FACE] id={item['user_id']} name={item['name']!r} date={item['date']} "
+                f"mode={item['mode']} registered={item['registered']} new={added} via=gateway_uart",
+                flush=True,
+            )
+            self.record_face_event(
+                "FACE_RECOGNITION",
+                sn=sn,
+                user_id=item["user_id"],
+                name=item["name"],
+                date=item["date"],
+                mode=item["mode"],
+                registered=item["registered"],
+                new=added,
+                transport="gateway_uart",
+            )
+            if not added and self.outbox.is_done(item["id"]):
+                print(f"[FACE SKIP] face={item['id']} reason=DUPLICATE_EVENT via=gateway_uart", flush=True)
+                any_dup = True
+                last_reason = "DUPLICATE_EVENT"
+                continue
+
+            if item["recognized"] and item["user_id"] not in self.cfg["users"] and hasattr(self.store, "list_users"):
+                try:
+                    await self.users.refresh()
+                except Exception:
+                    pass
+
+            try:
+                outcome = await self._commit_face_event(item["id"], item)
+            except Exception as exc:
+                print(f"[FIREBASE] gateway face_log commit failed: {type(exc).__name__}", flush=True)
+                self.record_face_event("GATEWAY_FACE_COMMIT_FAILED", sn=sn, seq=seq, err=type(exc).__name__)
+                return _reply(False, "FIRESTORE_UNAVAILABLE")
+
+            any_dup = any_dup or bool(outcome.get("duplicate"))
+            any_session = any_session or bool(outcome.get("session_created"))
+            last_reason = str(outcome.get("reason") or "OK")
+
+        return _reply(True, last_reason, count=len(clean_records), duplicate=any_dup, session_created=any_session)
+
+    async def sync_once(self):
+        user_worked = await self.face_users.sync_once()
+        pending = self.outbox.pending()
+        if not pending: return user_worked
+        event_id, item = pending
+        if item["recognized"] and self.face_users.pending_for(item["user_id"]):
+            self.log_face_wait(event_id, "USER_SYNC_PENDING")
+            return user_worked
+        await self._commit_face_event(event_id, item)
         return True
 
     async def worker(self):

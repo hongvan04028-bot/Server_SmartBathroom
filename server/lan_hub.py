@@ -78,6 +78,8 @@ class LanHub:
         self.control_send_count = self.control_send_failures = 0
         self.control_last_error = ""
         self.lock = asyncio.Lock()
+        self._face_log_sem = asyncio.Semaphore(2)
+        self._face_log_tasks: set[asyncio.Task] = set()
         self.task = None
         self.db = bridge.outbox.db
         self.db.execute("CREATE TABLE IF NOT EXISTS lan_commands (id TEXT PRIMARY KEY, request TEXT NOT NULL, result TEXT, synced INTEGER NOT NULL DEFAULT 0)")
@@ -1564,6 +1566,18 @@ class LanHub:
                     transport.close()
             return
 
+    async def _handle_gateway_face_log(self, ws, data: dict):
+        try:
+            async with self._face_log_sem:
+                ack = await self.bridge.ingest_gateway_face_log(data)
+            if self.gateway is ws and not ws.closed:
+                try:
+                    await asyncio.wait_for(ws.send_json(ack), timeout=2.0)
+                except (TimeoutError, ConnectionError, RuntimeError):
+                    pass
+        except Exception as exc:
+            print(f"[LAN] gateway face_log handler error: {type(exc).__name__}", flush=True)
+
     async def gateway_ws(self, request):
         key = self.bridge.cfg.get("gateway_key", "")
         if len(key) < 32 or not hmac.compare_digest(request.headers.get("X-Gateway-Key", ""), key):
@@ -1667,6 +1681,17 @@ class LanHub:
                         self.finish(cid,result)
                         await self.broadcast({"type":"result","result":self.get_result(cid)})
                         print(f"[LAN] {cid}: {result['status']} ({result.get('reason','')})",flush=True)
+                    elif data.get("type") == "face_log":
+                        seq_raw = data.get("seq", 0)
+                        seq_val = seq_raw if type(seq_raw) is int and 0 <= seq_raw <= 0xFFFFFFFF else 0
+                        if last_message_bytes > 4096:
+                            await ws.send_json({"type": "face_log_ack", "seq": seq_val, "ok": False, "count": 0, "logindex": 0, "reason": "PAYLOAD_TOO_LARGE"})
+                        elif len(self._face_log_tasks) >= 4:
+                            await ws.send_json({"type": "face_log_ack", "seq": seq_val, "ok": False, "count": 0, "logindex": 0, "reason": "SERVER_BUSY"})
+                        else:
+                            t = asyncio.create_task(self._handle_gateway_face_log(ws, data))
+                            self._face_log_tasks.add(t)
+                            t.add_done_callback(self._face_log_tasks.discard)
                 except (ValueError, TypeError, AttributeError):
                     diagnostics["reason"] = "invalid_gateway_message"
                     await ws.close(code=1008,message=b"Invalid gateway message")
